@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -83,6 +84,87 @@ func TestMarshalFloat32ShortestDigits(t *testing.T) {
 		t.Fatalf("MarshalString: %v", err)
 	}
 	expectLines(t, doc, "[3]: 0.1,0.000001,3.4e+38")
+}
+
+func TestNamedTypesRoundTrip(t *testing.T) {
+	type (
+		role    string
+		enabled bool
+		id      int
+		flags   uint8
+		score   float64
+		weight  float32
+	)
+	type record struct {
+		Role    role        `toon:"role"`
+		Enabled enabled     `toon:"enabled"`
+		ID      id          `toon:"id"`
+		Flags   flags       `toon:"flags"`
+		Score   score       `toon:"score"`
+		Weight  weight      `toon:"weight"`
+		Next    *role       `toon:"next"`
+		Roles   []role      `toon:"roles"`
+		Counts  map[role]id `toon:"counts"`
+	}
+
+	next := role("user")
+	want := record{
+		Role:    "admin",
+		Enabled: true,
+		ID:      -7,
+		Flags:   3,
+		Score:   1.5,
+		Weight:  0.1,
+		Next:    &next,
+		Roles:   []role{"admin", "user"},
+		Counts:  map[role]id{"admin": 1, "user": 2},
+	}
+	doc, err := toon.MarshalString(want)
+	if err != nil {
+		t.Fatalf("MarshalString: %v", err)
+	}
+	expectLines(t, doc,
+		"role: admin",
+		"enabled: true",
+		"id: -7",
+		"flags: 3",
+		"score: 1.5",
+		"weight: 0.1",
+		"next: user",
+		"roles[2]: admin,user",
+		"counts:",
+		"  admin: 1",
+		"  user: 2",
+	)
+
+	var got record
+	if err := toon.UnmarshalString(doc, &got); err != nil {
+		t.Fatalf("UnmarshalString: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("round trip mismatch: got %#v, want %#v", got, want)
+	}
+}
+
+func TestMarshalNamedLargeInteger(t *testing.T) {
+	type id int64
+	type hash uint64
+	doc, err := toon.MarshalString([]any{id(-1 << 60), hash(1 << 63)})
+	if err != nil {
+		t.Fatalf("MarshalString: %v", err)
+	}
+	expectLines(t, doc, "[2]: \"-1152921504606846976\",\"9223372036854775808\"")
+}
+
+func TestUnmarshalNamedMapKey(t *testing.T) {
+	type key string
+	var got map[key]int
+	if err := toon.UnmarshalString("a: 1", &got); err != nil {
+		t.Fatalf("UnmarshalString: %v", err)
+	}
+	if got["a"] != 1 {
+		t.Fatalf("unexpected map: %#v", got)
+	}
 }
 
 func TestMarshalCustomTimeFormatter(t *testing.T) {

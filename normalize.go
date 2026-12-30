@@ -33,29 +33,8 @@ func normalize(v any, cfg encoderOptions) (normalizedValue, error) {
 	}
 
 	switch val := v.(type) {
-	case string:
-		return val, nil
-	case bool:
-		return val, nil
 	case json.Number:
 		return normalizeNumberString(val.String()), nil
-	case float32:
-		// Formatting at float64 precision would print float32(0.1) as 0.10000000149011612.
-		return normalizeNumberString(strconv.FormatFloat(float64(val), 'g', -1, 32)), nil
-	case float64:
-		return normalizeFloat(val), nil
-	case int, int8, int16, int32, int64:
-		i := reflect.ValueOf(val).Int()
-		if i > maxSafeInteger || i < -maxSafeInteger {
-			return strconv.FormatInt(i, 10), nil
-		}
-		return numberValue{literal: strconv.FormatInt(i, 10)}, nil
-	case uint, uint8, uint16, uint32, uint64:
-		u := reflect.ValueOf(val).Uint()
-		if u > maxSafeInteger {
-			return strconv.FormatUint(u, 10), nil
-		}
-		return numberValue{literal: strconv.FormatUint(u, 10)}, nil
 	case *big.Int:
 		if val.IsInt64() {
 			return normalize(val.Int64(), cfg)
@@ -77,7 +56,29 @@ func normalize(v any, cfg encoderOptions) (normalizedValue, error) {
 		return normalizeObjectFields([]Field{val}, cfg)
 	}
 
+	// Matching on the kind covers named types such as `type Role string` too.
 	switch rv.Kind() {
+	case reflect.String:
+		return rv.String(), nil
+	case reflect.Bool:
+		return rv.Bool(), nil
+	case reflect.Float32:
+		// Formatting at float64 precision would print float32(0.1) as 0.10000000149011612.
+		return normalizeNumberString(strconv.FormatFloat(rv.Float(), 'g', -1, 32)), nil
+	case reflect.Float64:
+		return normalizeFloat(rv.Float()), nil
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		i := rv.Int()
+		if i > maxSafeInteger || i < -maxSafeInteger {
+			return strconv.FormatInt(i, 10), nil
+		}
+		return numberValue{literal: strconv.FormatInt(i, 10)}, nil
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		u := rv.Uint()
+		if u > maxSafeInteger {
+			return strconv.FormatUint(u, 10), nil
+		}
+		return numberValue{literal: strconv.FormatUint(u, 10)}, nil
 	case reflect.Pointer:
 		return normalize(rv.Elem().Interface(), cfg)
 	case reflect.Slice, reflect.Array:
