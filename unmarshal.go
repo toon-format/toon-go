@@ -85,7 +85,7 @@ func assignValue(dst reflect.Value, src any) error {
 			if err := assignValue(elem, value); err != nil {
 				return fmt.Errorf("%s: %w", key, err)
 			}
-			dst.SetMapIndex(reflect.ValueOf(key), elem)
+			dst.SetMapIndex(reflect.ValueOf(key).Convert(dst.Type().Key()), elem)
 		}
 		return nil
 	case reflect.Slice:
